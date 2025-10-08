@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Urutkan Kata - Drag & Drop</title>
+<style>
+  :root{
+    --bg-dark: #0b6b2f;       /* latar belakang layar (hijau tua) */
+    --skin: #bdebb0;          /* skin soal (hijau muda) */
+    --textarea-bg: #ffffff;   /* warna textarea (putih) */
+    --word-bg: #ffffff;
+    --word-border: #2d7a3e;
+  }
+
+  html,body{
+    height:100%;
+    margin:0;
+    font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg-dark);
+    color:#033;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+
+  .container{
+    width: 920px;
+    max-width:95%;
+    background: linear-gradient(180deg, var(--skin), #b7e6a8);
+    border-radius:12px;
+    padding:18px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+  }
+
+  h1{ margin:0 0 8px 0; font-size:20px; color:#023a14; }
+  p.instructions{ margin:6px 0 14px 0; color:#0a4222; }
+
+  .words-area{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    padding:12px;
+    background: rgba(255,255,255,0.6);
+    border-radius:8px;
+    margin-bottom:12px;
+    min-height:64px;
+    align-items:center;
+  }
+
+  .word {
+    display:inline-block;
+    padding:10px 12px;
+    background:var(--word-bg);
+    border:2px solid var(--word-border);
+    border-radius:8px;
+    cursor:grab;
+    font-weight:600;
+    user-select:none;
+    color:#05401f;
+  }
+  .word:active{ cursor:grabbing; }
+
+  .drop-wrap{
+    display:flex;
+    gap:12px;
+    align-items:flex-start;
+    flex-wrap:wrap;
+  }
+
+  textarea#answerBox {
+    width:100%;
+    min-height:88px;
+    resize:none;
+    padding:12px;
+    border-radius:8px;
+    border:2px solid #7dbd86;
+    background:var(--textarea-bg);
+    font-size:16px;
+    color:#033;
+    box-sizing:border-box;
+    outline:none;
+  }
+
+  .controls{
+    margin-top:12px;
+    display:flex;
+    gap:10px;
+    align-items:center;
+    flex-wrap:wrap;
+  }
+
+  button{
+    padding:8px 14px;
+    border-radius:8px;
+    border:none;
+    cursor:pointer;
+    font-weight:600;
+  }
+
+  button#checkBtn{ background:#2e8b57; color:white; }
+  button#resetBtn{ background:#e0e0e0; color:#043; }
+
+  .feedback{
+    padding:8px 12px;
+    border-radius:8px;
+    margin-left:auto;
+    font-weight:700;
+  }
+  .feedback.ok{ background:#d4f7dc; color:#0b6b2f; border:2px solid #7be098; }
+  .feedback.bad{ background:#ffdfe0; color:#7a1b1b; border:2px solid #ff9aa2; }
+
+  small.note{ display:block; margin-top:8px; color:#0a4222; }
+
+  /* make dragging visuals clearer */
+  .word.dragging{
+    opacity:0.45;
+    transform:scale(0.98);
+  }
+</style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="Latihan mengurutkan kata">
+    <h1>Latihan: Urutkan kata bahasa Inggris</h1>
+    <p class="instructions">Seret (drag) kata-kata ke kotak putih (textarea) untuk membentuk kalimat. Susunan yang benar akan dicek dengan tanda hubung (-) sebagai pemisah, contoh hasil yang benar: <em>i-am-going-to-the-market</em></p>
+
+    <div class="words-area" id="wordsArea" aria-live="polite">
+      <!-- kata-kata disisipkan lewat JavaScript -->
+    </div>
+
+    <div class="drop-wrap">
+      <textarea id="answerBox" placeholder="Seret kata ke sini..." readonly aria-label="Area jawaban. Tarik kata ke sini."></textarea>
+    </div>
+
+    <div class="controls">
+      <button id="checkBtn">Hasil</button>
+      <button id="resetBtn">Reset</button>
+
+      <div id="feedback" class="feedback" style="display:none"></div>
+    </div>
+
+    <small class="note">Catatan: Kata yang sudah dipindah akan menghilang dari area kata. Untuk mulai ulang, tekan Reset.</small>
+  </div>
+
+<script>
+(function(){
+  // Kata aslinya:
+  const ORIGINAL = ["I","am","going","to","the","market"];
+  const TARGET = "i-am-going-to-the-market"; // pola yang diharapkan (lowercase)
+  const wordsArea = document.getElementById('wordsArea');
+  const answerBox = document.getElementById('answerBox');
+  const checkBtn = document.getElementById('checkBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const feedback = document.getElementById('feedback');
+
+  // Shuffle array (Fisher-Yates)
+  function shuffle(arr){
+    const a = arr.slice();
+    for(let i=a.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [a[i],a[j]] = [a[j],a[i]];
+    }
+    return a;
+  }
+
+  // Render the shuffled words as draggable elements
+  function renderWords(){
+    wordsArea.innerHTML = '';
+    const shuffled = shuffle(ORIGINAL);
+    shuffled.forEach((w, idx) => {
+      const span = document.createElement('span');
+      span.className = 'word';
+      span.draggable = true;
+      span.id = 'word-' + idx + '-' + Math.random().toString(36).slice(2,7);
+      span.textContent = w;
+      // dragstart
+      span.addEventListener('dragstart', (ev) => {
+        ev.dataTransfer.setData('text/plain', span.textContent);
+        // mark dragging style
+        span.classList.add('dragging');
+        // store id so we can hide later
+        ev.dataTransfer.setData('sourceId', span.id);
+      });
+      span.addEventListener('dragend', (ev) => {
+        span.classList.remove('dragging');
+      });
+      wordsArea.appendChild(span);
+    });
+  }
+
+  // Allow drop on textarea
+  answerBox.addEventListener('dragover', (ev) => {
+    ev.preventDefault(); // allow drop
+  });
+
+  answerBox.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    const text = ev.dataTransfer.getData('text/plain');
+    const sourceId = ev.dataTransfer.getData('sourceId');
+    if(!text) return;
+    // if the source element still exists and visible, hide it to prevent reusing same word
+    if(sourceId){
+      const src = document.getElementById(sourceId);
+      if(src){
+        // completely remove/hide the word so it "menghilang"
+        src.style.display = 'none';
+      }
+    }
+    // append to textarea with hyphen as separator
+    const trimmed = text.trim();
+    if(answerBox.value === ''){
+      answerBox.value = trimmed;
+    } else {
+      answerBox.value = answerBox.value + '-' + trimmed;
+    }
+    // clear previous feedback when user changes
+    hideFeedback();
+  });
+
+  // Check result when user clicks Hasil
+  checkBtn.addEventListener('click', () => {
+    const user = answerBox.value.trim();
+    // normalize: lowercase, remove extra hyphens/spaces at edges and multiple hyphens
+    const norm = user.toLowerCase()
+                    .replace(/\s+/g, '')           // remove spaces to avoid "i - am" issues
+                    .replace(/-+/g, '-')           // collapse multiple hyphens
+                    .replace(/(^-+|-+$)/g, '');    // trim leading/trailing hyphens
+    if(norm === TARGET){
+      showFeedback('Hebat, jawaban Anda benar', true);
+    } else {
+      showFeedback('Maaf, jawaban Anda salah, ulangi lagi', false);
+    }
+  });
+
+  // Reset everything
+  resetBtn.addEventListener('click', () => {
+    answerBox.value = '';
+    hideFeedback();
+    renderWords();
+  });
+
+  function showFeedback(message, ok){
+    feedback.style.display = 'inline-block';
+    feedback.textContent = message;
+    feedback.className = 'feedback ' + (ok ? 'ok' : 'bad');
+  }
+  function hideFeedback(){
+    feedback.style.display = 'none';
+  }
+
+  // initialize
+  renderWords();
+
+  // Optional: if user double clicks the textarea, remove last item (to help students)
+  // (tidak diminta secara eksplisit tapi berguna)
+  answerBox.addEventListener('dblclick', () => {
+    // remove last segment and restore corresponding hidden word if possible
+    const val = answerBox.value;
+    if(!val) return;
+    const parts = val.split('-').filter(p=>p!=='');
+    const last = parts.pop();
+    answerBox.value = parts.join('-');
+    // Try to restore the hidden word that matches the last word (case-insensitive).
+    // We'll search hidden spans and re-show the first that matches.
+    if(last){
+      const spans = Array.from(wordsArea.querySelectorAll('.word'));
+      for(const sp of spans){
+        if(sp.style.display === 'none' && sp.textContent.trim().toLowerCase() === last.trim().toLowerCase()){
+          sp.style.display = ''; // restore
+          break;
+        }
+      }
+    }
+    hideFeedback();
+  });
+})();
+</script>
+</body>
+</html>
